@@ -39,7 +39,7 @@ class LLMClient:
         response_format: Optional[Dict] = None
     ) -> str:
         """
-        发送聊天请求
+        发送聊天请求（流式调用，拼接完整响应）
         
         Args:
             messages: 消息列表
@@ -55,13 +55,29 @@ class LLMClient:
             "messages": messages,
             "temperature": temperature,
             "max_tokens": max_tokens,
+            "stream": True,
         }
         
         if response_format:
             kwargs["response_format"] = response_format
         
-        response = self.client.chat.completions.create(**kwargs)
-        return response.choices[0].message.content
+        print(f"DEBUG LLM请求参数: base_url={self.base_url}, model={self.model}, kwargs={kwargs}")
+        
+        stream = self.client.chat.completions.create(**kwargs)
+        
+        content_parts = []
+        for chunk in stream:
+            if chunk.choices is None:
+                error_msg = getattr(chunk, 'error_msg', '') or getattr(chunk, 'error', '')
+                raise RuntimeError(f"LLM API 返回异常: {error_msg}")
+            if chunk.choices and chunk.choices[0].delta:
+                delta = chunk.choices[0].delta
+                if delta.content:
+                    content_parts.append(delta.content)
+        
+        full_content = "".join(content_parts)
+        print(f"DEBUG LLM响应: {full_content[:500]}")
+        return full_content
     
     def chat_json(
         self,
@@ -87,5 +103,27 @@ class LLMClient:
             response_format={"type": "json_object"}
         )
         
-        return json.loads(response)
+        return self._extract_json(response)
 
+    @staticmethod
+    def _extract_json(text: str) -> Dict[str, Any]:
+        """从LLM响应中提取JSON，兼容markdown代码块包裹等场景"""
+        text = text.strip()
+        if text.startswith("```"):
+            first_newline = text.index("\n") if "\n" in text else len(text)
+            text = text[first_newline + 1:]
+            if text.endswith("```"):
+                text = text[:-3]
+            text = text.strip()
+        try:
+            return json.loads(text)
+        except json.JSONDecodeError:
+            start = text.find("{")
+            if start == -1:
+                start = text.find("[")
+            if start != -1:
+                try:
+                    return json.loads(text[start:])
+                except json.JSONDecodeError:
+                    pass
+            raise ValueError(f"LLM响应无法解析为JSON: {text[:200]}")
