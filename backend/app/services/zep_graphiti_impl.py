@@ -80,7 +80,7 @@ def _run_async(coro):
     """
     _ensure_async_loop()
     future = asyncio.run_coroutine_threadsafe(coro, _async_loop)
-    return future.result(timeout=300)  # 5分钟超时
+    return future.result(timeout=3000)  # 30分钟超时
 
 
 class DashScopeEmbedderWrapper:
@@ -209,8 +209,9 @@ class GraphitiClient(ZepClientAdapter):
             from graphiti_core import Graphiti
 
             # 应用 Neo4j 属性 sanitization patch (Issue #683 workaround)
-            from .graphiti_patch import apply_patch
+            from .graphiti_patch import apply_patch, apply_llm_client_patch
             apply_patch()
+            apply_llm_client_patch()
 
             llm_client = self._llm_client
             if llm_client is None:
@@ -258,13 +259,13 @@ class GraphitiClient(ZepClientAdapter):
         from graphiti_core.llm_client.config import LLMConfig
         from graphiti_core.llm_client.openai_generic_client import OpenAIGenericClient
 
-        api_key = os.environ.get('OPENAI_API_KEY')
-        base_url = os.environ.get('OPENAI_BASE_URL')
-        model = os.environ.get('GRAPHITI_LLM_MODEL') or os.environ.get('LLM_MODEL_NAME')
-        small_model = os.environ.get('GRAPHITI_LLM_SMALL_MODEL') or None
+        api_key = os.environ.get('LLM_API_KEY')
+        base_url = os.environ.get('LLM_BASE_URL')
+        model = os.environ.get('LLM_MODEL_NAME') or os.environ.get('LLM_MODEL_NAME')
+        small_model = os.environ.get('LLM_MODEL_NAME') or None
 
         temperature = float(os.environ.get('GRAPHITI_LLM_TEMPERATURE', '0') or '0')
-        max_tokens = int(os.environ.get('GRAPHITI_LLM_MAX_TOKENS', '8192') or '8192')
+        max_tokens = int(os.environ.get('GRAPHITI_LLM_MAX_TOKENS', '16384') or '16384')
 
         config = LLMConfig(
             api_key=api_key,
